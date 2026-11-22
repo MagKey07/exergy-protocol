@@ -63,6 +63,22 @@ const STATE_FILE = process.env.PILOT_STATE_FILE ?? path.join(os.homedir(), ".sec
 const POINTS_FILE = process.env.PILOT_POINTS_FILE ?? path.join(os.homedir(), ".secrets", "exergy_pilot_points.json");
 const MAX_AGE_S = 72 * 3600 - 600;
 const MAX_CYCLES_PER_DAY = 2;
+// A charging session ends only when the charge falls this far below the session's peak (points of %).
+// Without it every flicker (0.7 -> 0.6%) counted as a cycle: 9-10 sessions in two days where the chart
+// shows two charges. 5 points gives exactly the two (kita history 06-12.11.2026, Mag 12.11).
+const SESSION_DROP_PCT = 5;
+// A reading that changes faster than this (% of capacity per hour) is physically impossible for these
+// batteries and is skipped: the 0% at 10.11 23:00 CET between 58% and 57% passed into the network as
+// 11.2 kWh of charge. kita's fastest real change is 66%/h.
+const MAX_RATE_PCT_PER_H = 120;
+// The metering point number (MaLo, 11 digits) must not be readable from the public chain. A bare hash of
+// 11 digits is found by trying them all, so the code is keyed with a secret that lives only in the relay's
+// .env (consent form 13.11.2026: "a code derived from it that cannot be turned back into the number").
+const meteringPointCode = (point: string) => {
+  const key = process.env.METERING_POINT_KEY;
+  if (!key || key.length < 32) throw new Error("METERING_POINT_KEY missing: refusing to put a metering point on chain");
+  return ethers.computeHmac("sha256", ethers.toUtf8Bytes(key), ethers.toUtf8Bytes(`metering-point:${point}`));
+};
 const DRY = !!process.env.DRY_RUN;
 // Source per battery: a market battery charges from the grid at its owner's cost (4); home batteries mostly from solar (0).
 const sourceFor = (battery: string) => (battery.toLowerCase().includes("bickenbach") ? 4 : 0);
@@ -76,6 +92,8 @@ interface Device {
   sessions: number;      // completed charging sessions = cycles
   charging?: boolean;
   lastSoc?: number;
+  lastSocTime?: string; // time of lastSoc (impossible-jump filter)
+  peak?: number;         // highest charge in the current session, %
   reportedCycles?: number;
   lastPacketDay?: number;
   initialized: boolean;
@@ -116,8 +134,15 @@ async function main() {
   const now = Math.floor(Date.now() / 1000);
 
   for (const s of senders) {
-    const batteries = (await sb(`pilot_readings?sender_id=eq.${s.id}&select=battery&order=battery`)) as { battery: string }[];
-    const names = [...new Set(batteries.map((b) => b.battery))];
+    // Battery names one at a time (skip scan): a plain select returns at most 1000 rows, so a battery
+    // sorted after one with more readings was never seen (mw14, 21.11.2026).
+    const names: string[] = [];
+    for (;;) {
+      const next = names.length ? `&battery=gt.${encodeURIComponent(names[names.length - 1])}` : "";
+      const r = (await sb(`pilot_readings?sender_id=eq.${s.id}${next}&select=battery&order=battery&limit=1`)) as { battery: string }[];
+      if (!r.length) break;
+      names.push(r[0].battery);
+    }
     if (!names.length) continue;
 
     // A community is admitted once, by the network's governor (GOVERNOR_ROLE), not by this relay.
@@ -140,7 +165,7 @@ async function main() {
       const point = points[s.name]?.[name];
       if (!dev.pointSet && point && process.env.REGISTER_COMMUNITIES) {
         console.log(`  metering point for ${name}: confirmed ${point}`);
-        if (!DRY) { await (await router.setDeviceMeteringPoint(deviceId, ethers.id(`metering-point:${point}`))).wait(); dev.pointSet = true; save(); }
+        if (!DRY) { await (await router.setDeviceMeteringPoint(deviceId, meteringPointCode(point))).wait(); dev.pointSet = true; save(); }
       } else if (!dev.pointSet) {
         console.log(`  ${name}: no confirmed metering point, stores without notes`);
       }
@@ -155,13 +180,26 @@ async function main() {
       const hourly = new Map<number, { r: (typeof rows)[number]; sessions: number }>();
       for (const r of rows) {
         const soc = Number(r.soc_percent);
+        if (dev.lastSoc != null && dev.lastSocTime) {
+          const hours = (Date.parse(r.time) - Date.parse(dev.lastSocTime)) / 3_600_000;
+          if (hours > 0 && Math.abs(soc - dev.lastSoc) / hours > MAX_RATE_PCT_PER_H) {
+            console.log(`  ${name} ${r.time} ${soc}% skipped: impossible jump from ${dev.lastSoc}%`);
+            continue;
+          }
+        }
         if (dev.lastSoc != null) {
-          if (soc > dev.lastSoc) dev.charging = true;
-          else if (dev.charging) { dev.charging = false; dev.sessions += 1; }
+          if (!dev.charging && soc > dev.lastSoc) { dev.charging = true; dev.peak = soc; }
+          if (dev.charging) {
+            dev.peak = Math.max(dev.peak ?? soc, soc);
+            if (soc <= dev.peak - SESSION_DROP_PCT) { dev.charging = false; dev.sessions += 1; }
+          }
         }
         dev.lastSoc = soc;
+        dev.lastSocTime = r.time;
         hourly.set(Math.floor(Date.parse(r.time) / 3_600_000), { r, sessions: dev.sessions });
       }
+      // Skipped readings at the end must not be fetched again every hour.
+      const lastRow = rows[rows.length - 1].time;
 
       for (const { r, sessions } of hourly.values()) {
         const t = Math.floor(Date.parse(r.time) / 1000);
@@ -214,6 +252,7 @@ async function main() {
         dev.reportedCycles = reported;
         dev.lastPacketDay = day(t);
       }
+      if (!dev.lastTime || lastRow > dev.lastTime) dev.lastTime = lastRow;
       save();
     }
   }

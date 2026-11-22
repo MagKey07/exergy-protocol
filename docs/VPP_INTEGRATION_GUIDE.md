@@ -401,7 +401,13 @@ await oracleRouter.submitMeasurementWithOrigin(packet, kwhFromMembers, deviceSig
 
 Charging from the grid at your own cost is not "from members": it is new energy and mints (only above the battery's high-water mark). With two measuring points (battery input, generation output) the difference is what came by wire; your accounts split it into energy from members and grid power.
 
-**Two independent participants.** Notes mint only while your community has at least two independent participants: distinct metering points at the grid operator with an active device. Key Energy sets each device's metering point at registration (`setDeviceMeteringPoint`). With fewer than two, packets still go through: the charge is stored and reported, but mints nothing, and energy stored that way never mints later.
+**Two independent participants.** Notes mint only while your community has at least two independent participants: distinct metering points at the grid operator with an active device. Key Energy sets each device's metering point at registration (`setDeviceMeteringPoint`). With fewer than two, packets still go through: the charge is stored and reported, but mints nothing, and the battery's high-water mark does not rise, so that energy mints with a later charge once the community has two (decided 12.11.2026).
+
+**The high-water mark rises only by covered energy.** After a charge, the mark rises by exactly the part of it that minted (plus energy from members, which never mints), not to the reading. A battery's notes therefore do not depend on the order of its charges and discharges, and over its life it mints at most its capacity (decided 12.11.2026, 22.11.2026).
+
+**The charge on connection mints nothing.** The first packet of a newly connected battery is a state-of-charge report (`kwhAmount = 0`): the charge it already holds joins the stock and sets its high-water mark, without minting. Its arrival was not measured, so it cannot be told apart from energy already counted, for example energy received from a neighbour (decided 16.11.2026). Once the battery discharges below that charge, the owner has used it: that part of the mark falls with the charge (never rises again), and a measured recharge over it mints. The part of the mark covered by notes never falls. Over its life a battery mints its capacity minus the lowest charge it held after connection (decided 22.11.2026; `deviceInitialUncovered`).
+
+Plain-language version of all issuing rules, with reasons and examples: https://keyenergy.io/docs
 
 The two-field `submitMeasurement` (below) still works on the test network and is read as "nothing from members". It will be removed before mainnet.
 

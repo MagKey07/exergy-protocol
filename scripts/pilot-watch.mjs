@@ -61,6 +61,41 @@ async function problems() {
       // Storage unreachable: the endpoint check above covers the visible part.
     }
   }
+  // 4. A battery that sends but does not reach the network (21.11.2026: mw14 sent for 7 hours while
+  //    the relay never saw it). Every battery in storage must be in the relay state, and its last
+  //    reading passed on must be no more than 3 hours behind its last reading received.
+  const relayState = process.env.PILOT_STATE_FILE && fs.existsSync(process.env.PILOT_STATE_FILE)
+    ? JSON.parse(fs.readFileSync(process.env.PILOT_STATE_FILE, "utf-8")) : null;
+  for (const name of SENDERS) {
+    const com = relayState?.[name];
+    if (!com?.registered) continue;
+    try {
+      const [s] = await (await fetch(`${SUPABASE}/pilot_senders?name=eq.${name}&select=id`, { headers: headers(["Accept-Profile", "hq"]) })).json();
+      if (!s) continue;
+      const batteries = [];
+      for (;;) {
+        const next = batteries.length ? `&battery=gt.${encodeURIComponent(batteries[batteries.length - 1])}` : "";
+        const [r] = await (await fetch(`${SUPABASE}/pilot_readings?sender_id=eq.${s.id}${next}&select=battery&order=battery&limit=1`, { headers: headers(["Accept-Profile", "hq"]) })).json();
+        if (!r) break;
+        batteries.push(r.battery);
+      }
+      for (const b of batteries) {
+        const [last] = await (await fetch(`${SUPABASE}/pilot_readings?sender_id=eq.${s.id}&battery=eq.${encodeURIComponent(b)}&select=time&order=time.desc&limit=1`, { headers: headers(["Accept-Profile", "hq"]) })).json();
+        const passed = com.devices?.[b]?.lastTime;
+        const lagHours = passed ? (Date.parse(last.time) - Date.parse(passed)) / 3_600_000 : Infinity;
+        if (lagHours > 3) {
+          found[`behind:${name}:${b}`] = {
+            urgent: true,
+            text: passed
+              ? `${name}/${b}: показания приходят, но в сеть не идут ${Math.floor(lagHours)} ч (последнее в сеть ${passed.slice(0, 16)} UTC)`
+              : `${name}/${b}: батарея шлёт показания, а переводчик её не видит`,
+          };
+        }
+      }
+    } catch {
+      // Storage unreachable: the endpoint check above covers the visible part.
+    }
+  }
   return found;
 }
 

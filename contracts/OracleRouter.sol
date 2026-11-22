@@ -368,7 +368,8 @@ contract OracleRouter is
             kwhNotMinting,
             packet.cumulativeCycles,
             packet.storageCapacity,
-            packet.chargeLevelPercent
+            packet.chargeLevelPercent,
+            communityTooSmall
         );
 
         emit MeasurementVerified(packet.deviceId, rec.vppAddress, packet.kwhAmount, packet.timestamp, epoch);

@@ -74,18 +74,141 @@ describe("Origin rules (04.11.2026)", () => {
       expect(await sys.mintingEngine.totalVerifiedEnergyInStorage()).to.equal(40n * KWH);
     });
 
-    it("energy stored while alone never mints later: the high-water mark rose", async () => {
+    it("while alone the peak stays put: the charge mints once the second participant joins (variant A, 12.11)", async () => {
       const sys = await setup();
-      await charge(sys, 40n, 40); // alone
-      expect(await sys.mintingEngine.deviceMaxHeld(sys.deviceId)).to.equal(40n * KWH);
+      await charge(sys, 40n, 40); // alone: stored, counted, no notes, peak not raised
+      expect(await sys.token.totalSupply()).to.equal(0n);
+      expect(await sys.mintingEngine.totalVerifiedEnergyInStorage()).to.equal(40n * KWH);
       await addParticipant(sys, "neighbour", "MaLo-2");
-      // Discharge to 10, recharge to 40: back to a level already held, nothing new.
+      // Discharge to 10, recharge to 40: above the peak it had when it joined (0), so it mints.
       await charge(sys, 0n, 10);
       await charge(sys, 30n, 40);
-      expect(await sys.token.totalSupply()).to.equal(0n);
-      // Charge above the old peak mints only the growth.
-      await charge(sys, 20n, 60);
-      expect(await sys.token.totalSupply()).to.equal(20n * ONE_TOKEN);
+      expect(await sys.token.totalSupply()).to.equal(30n * ONE_TOKEN);
+      // Again 10 -> 40: the band 30-40 was not yet covered, it mints now (mark rises by what was covered).
+      await charge(sys, 0n, 10);
+      await charge(sys, 30n, 40);
+      expect(await sys.token.totalSupply()).to.equal(40n * ONE_TOKEN);
+      // And again: 0-40 is covered, nothing new.
+      await charge(sys, 0n, 10);
+      await charge(sys, 30n, 40);
+      expect(await sys.token.totalSupply()).to.equal(40n * ONE_TOKEN);
+    });
+
+    it("the initial charge of a lone battery stays without notes: the peak starts there", async () => {
+      const sys = await setup();
+      // First packet brings the charge the battery already holds: joins the stock, no notes.
+      await charge(sys, 0n, 30);
+      expect(await sys.mintingEngine.deviceMaxHeld(sys.deviceId)).to.equal(30n * KWH);
+      await charge(sys, 50n, 80); // alone, filled up
+      await addParticipant(sys, "neighbour", "MaLo-2");
+      await charge(sys, 0n, 20);
+      await charge(sys, 60n, 80);
+      // It discharged to 20, below the initial 30: from there the recharge is measured (Mag 22.11): 60 kWh.
+      expect(await sys.token.totalSupply()).to.equal(60n * ONE_TOKEN);
+    });
+
+    it("notes do not depend on the order of charges: the mark rises by what was covered (12.11)", async () => {
+      // Order 1: joins at 50, charges 50 -> 70, then 10 -> 70.
+      const a = await setup();
+      await charge(a, 0n, 20); // connected holding 20
+      await charge(a, 30n, 50); // alone
+      await addParticipant(a, "neighbour", "MaLo-2");
+      await charge(a, 20n, 70);
+      expect(await a.token.totalSupply()).to.equal(20n * ONE_TOKEN);
+      expect(await a.mintingEngine.deviceMaxHeld(a.deviceId)).to.equal(40n * KWH);
+      await charge(a, 0n, 10);
+      await charge(a, 60n, 70);
+      // 70 minus the lowest charge after connection (10): 60 (Mag 22.11).
+      expect(await a.token.totalSupply()).to.equal(60n * ONE_TOKEN);
+      // Back to 70 again: nothing new.
+      await charge(a, 0n, 10);
+      await charge(a, 60n, 70);
+      expect(await a.token.totalSupply()).to.equal(60n * ONE_TOKEN);
+    });
+
+    it("same battery, other order: discharge first, then 20 -> 70, same 60 notes", async () => {
+      const b = await setup();
+      await charge(b, 0n, 20);
+      await charge(b, 30n, 50);
+      await addParticipant(b, "neighbour", "MaLo-2");
+      await charge(b, 0n, 20);
+      await charge(b, 50n, 70);
+      expect(await b.token.totalSupply()).to.equal(50n * ONE_TOKEN);
+      await charge(b, 0n, 10);
+      await charge(b, 60n, 70);
+      expect(await b.token.totalSupply()).to.equal(60n * ONE_TOKEN);
+    });
+
+    it("below the charge on connection, a measured recharge mints: lifetime = capacity (Mag 22.11)", async () => {
+      // Joins at 83 of 100, discharges to 0, recharges to 100: notes for all 100, never more.
+      const d = await setup();
+      await addParticipant(d, "neighbour", "MaLo-2");
+      await charge(d, 0n, 83);
+      expect(await d.mintingEngine.deviceMaxHeld(d.deviceId)).to.equal(83n * KWH);
+      await charge(d, 0n, 0);
+      expect(await d.mintingEngine.deviceMaxHeld(d.deviceId)).to.equal(0n);
+      await charge(d, 100n, 100);
+      expect(await d.token.totalSupply()).to.equal(100n * ONE_TOKEN);
+      for (let i = 0; i < 3; i++) {
+        await charge(d, 0n, 0);
+        await charge(d, 100n, 100);
+      }
+      expect(await d.token.totalSupply()).to.equal(100n * ONE_TOKEN);
+    });
+
+    it("the part covered by notes never falls; only the charge on connection does", async () => {
+      // Joins at 80, charges to 90 (10 notes), discharges to 5, recharges to 100: 95 = capacity minus lowest (5); after a dip to 0, 100.
+      const e = await setup();
+      await addParticipant(e, "neighbour", "MaLo-2");
+      await charge(e, 0n, 80);
+      await charge(e, 10n, 90);
+      expect(await e.token.totalSupply()).to.equal(10n * ONE_TOKEN);
+      await charge(e, 0n, 5);
+      // Mark = 10 covered by notes + 5 left of the charge on connection.
+      expect(await e.mintingEngine.deviceMaxHeld(e.deviceId)).to.equal(15n * KWH);
+      await charge(e, 95n, 100);
+      expect(await e.token.totalSupply()).to.equal(95n * ONE_TOKEN);
+      await charge(e, 0n, 0);
+      await charge(e, 100n, 100);
+      expect(await e.token.totalSupply()).to.equal(95n * ONE_TOKEN + 5n * ONE_TOKEN);
+      await charge(e, 0n, 0);
+      await charge(e, 100n, 100);
+      expect(await e.token.totalSupply()).to.equal(100n * ONE_TOKEN);
+    });
+
+    it("lifetime notes never exceed capacity minus the lowest charge after connection", async () => {
+      const c = await setup();
+      await charge(c, 0n, 20);
+      await addParticipant(c, "neighbour", "MaLo-2");
+      for (let i = 0; i < 5; i++) {
+        await charge(c, 80n, 100);
+        await charge(c, 0n, 20);
+      }
+      expect(await c.token.totalSupply()).to.equal(80n * ONE_TOKEN);
+    });
+
+    it("setInitialCharges (22.11 upgrade) refuses a mark it would raise or a device already on the rule", async () => {
+      const sys = await setup();
+      await addParticipant(sys, "neighbour", "MaLo-2");
+      await charge(sys, 0n, 83); // connected under the new rule: its initial part is recorded at once
+      const id = sys.deviceId;
+      expect(await sys.mintingEngine.deviceInitialUncovered(id)).to.equal(83n * KWH);
+      await expect(sys.mintingEngine.setInitialCharges([id], [90n * KWH], [0n])).to.be.reverted; // above the mark
+      await expect(sys.mintingEngine.setInitialCharges([id], [83n * KWH], [0n])).to.be.reverted; // already recorded
+      await expect(sys.mintingEngine.connect((await ethers.getSigners())[9]).setInitialCharges([], [], [])).to.be.reverted; // not admin
+    });
+
+    it("restorePeaksOutsideCommunity only lowers a peak, only once, only the admin", async () => {
+      const sys = await setup();
+      await charge(sys, 0n, 30);
+      const id = sys.deviceId;
+      const stranger = (await ethers.getSigners())[9];
+      await expect(sys.mintingEngine.connect(stranger).restorePeaksOutsideCommunity([id], [10n * KWH])).to.be.reverted;
+      await expect(
+        sys.mintingEngine.connect(sys.governor).restorePeaksOutsideCommunity([id], [40n * KWH]),
+      ).to.be.revertedWithCustomError(sys.mintingEngine, "PeakRestoreInvalid");
+      await sys.mintingEngine.connect(sys.governor).restorePeaksOutsideCommunity([id], [10n * KWH]);
+      await expect(sys.mintingEngine.connect(sys.governor).restorePeaksOutsideCommunity([id], [5n * KWH])).to.be.reverted;
     });
 
     it("two batteries behind one metering point are one participant", async () => {

@@ -146,6 +146,8 @@ interface IMintingEngine {
 
     /// @notice Attested state of charge exceeds 100%. A battery cannot be more than full.
     error InvalidChargeLevel(uint8 chargeLevelPercent);
+    /// @dev restorePeaksOutsideCommunity: lengths differ, or a peak would rise.
+    error PeakRestoreInvalid();
 
     /**
      * @notice A packet carrying no new energy (kwhAmount == 0) attested MORE stored energy
@@ -226,7 +228,11 @@ interface IMintingEngine {
      *         The router also passes the whole charge here while the device's community has
      *         fewer than two independent participants.
      * @param kwhNotMinting Part of `kwhAmount` that lifts the charge but mints nothing.
-     *        Capped at `kwhAmount`. It still raises the device's high-water mark.
+     *        Capped at `kwhAmount`. Energy from members still raises the device's high-water mark.
+     * @param communityTooSmall The device's community has fewer than two independent participants
+     *        (or the device has no metering point). Its high-water mark then stays where it is:
+     *        the battery is not yet in a community, so its peak is counted from when it is
+     *        (Mag 12.11.2026, variant A).
      */
     function commitVerifiedEnergyWithOrigin(
         bytes32 deviceId,
@@ -235,7 +241,8 @@ interface IMintingEngine {
         uint256 kwhNotMinting,
         uint32 cumulativeCycles,
         uint256 storageCapacity,
-        uint8 chargeLevelPercent
+        uint8 chargeLevelPercent,
+        bool communityTooSmall
     ) external returns (uint256 tokensMinted);
 
     /**

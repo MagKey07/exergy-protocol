@@ -166,10 +166,23 @@ contract MintingEngine is
     ///         paid by the market (settlement), not by issuance (decided 20.10.2026).
     mapping(bytes32 => uint256) private _deviceMaxHeld;
 
+    /// @notice Since 12.11.2026 `_deviceMaxHeld` is the level up to which a device's charge is
+    ///         covered (by its own notes, by energy from members, or by its charge on connection),
+    ///         not simply its highest reading. True once a device is on this rule; older devices
+    ///         are moved onto it at their next packet.
+    mapping(bytes32 => bool) private _peakTracked;
+
+    /// @notice Part of a device's mark that is still its unmeasured charge on connection (Mag 22.11.2026).
+    ///         That charge never mints. But once the battery discharges below it, the owner has used that
+    ///         energy, and a measured recharge is new energy: so this part falls with the charge and never
+    ///         rises again. The rest of the mark (energy covered by notes or from members) never falls.
+    ///         Over its life a battery mints its capacity minus the lowest charge it held after connection.
+    mapping(bytes32 => uint256) private _initialUncovered;
+
     /// @dev Reserved storage gap for upgradeable layout safety.
     /// @dev DECREMENTED 40 → 39 for `_deviceCycleState`, 39 → 38 for `mintShareStart`,
-    ///      38 → 37 for `_deviceMaxHeld`.
-    uint256[37] private __gap;
+    ///      38 → 37 for `_deviceMaxHeld`, 37 → 36 for `_peakTracked`, 36 → 35 for `_initialUncovered`.
+    uint256[35] private __gap;
 
     // ---------------------------------------------------------------------
     // Initializer
@@ -247,7 +260,7 @@ contract MintingEngine is
         uint256 storageCapacity,
         uint8 chargeLevelPercent
     ) external override whenNotPaused nonReentrant returns (uint256 tokensMinted) {
-        return _commit(deviceId, vppAddress, kwhAmount, 0, cumulativeCycles, storageCapacity, chargeLevelPercent);
+        return _commit(deviceId, vppAddress, kwhAmount, 0, cumulativeCycles, storageCapacity, chargeLevelPercent, false);
     }
 
     /// @inheritdoc IMintingEngine
@@ -258,9 +271,10 @@ contract MintingEngine is
         uint256 kwhNotMinting,
         uint32 cumulativeCycles,
         uint256 storageCapacity,
-        uint8 chargeLevelPercent
+        uint8 chargeLevelPercent,
+        bool communityTooSmall
     ) external override whenNotPaused nonReentrant returns (uint256 tokensMinted) {
-        return _commit(deviceId, vppAddress, kwhAmount, kwhNotMinting, cumulativeCycles, storageCapacity, chargeLevelPercent);
+        return _commit(deviceId, vppAddress, kwhAmount, kwhNotMinting, cumulativeCycles, storageCapacity, chargeLevelPercent, communityTooSmall);
     }
 
     function _commit(
@@ -270,7 +284,8 @@ contract MintingEngine is
         uint256 kwhNotMinting,
         uint32 cumulativeCycles,
         uint256 storageCapacity,
-        uint8 chargeLevelPercent
+        uint8 chargeLevelPercent,
+        bool communityTooSmall
     ) private returns (uint256 tokensMinted) {
         if (msg.sender != oracleRouter) revert NotOracleRouter();
         if (vppAddress == address(0)) revert ZeroAddress();
@@ -309,7 +324,15 @@ contract MintingEngine is
             bool initialCharge = firstPacket && previouslyHeld == 0 && attestedHeld > 0;
             if (attestedHeld > previouslyHeld && !initialCharge) revert ChargeRiseWithoutEnergy(previouslyHeld, attestedHeld);
             _syncDeviceStoredEnergy(deviceId, storageCapacity, chargeLevelPercent);
-            if (attestedHeld > _deviceMaxHeld[deviceId]) _deviceMaxHeld[deviceId] = attestedHeld;
+            // Only the charge held on connection sets the mark here. A later report that keeps
+            // or lowers the charge must not lift it: the mark counts covered charge, not readings.
+            if (initialCharge && attestedHeld > _deviceMaxHeld[deviceId]) {
+                _initialUncovered[deviceId] += attestedHeld - _deviceMaxHeld[deviceId];
+                _deviceMaxHeld[deviceId] = attestedHeld;
+            } else {
+                _lowerInitialCharge(deviceId, attestedHeld);
+            }
+            if (firstPacket) _peakTracked[deviceId] = true;
             if (initialCharge) emit InitialChargeRegistered(deviceId, vppAddress, attestedHeld, totalVerifiedEnergyInStorage);
             else emit StateOfChargeReported(deviceId, vppAddress, attestedHeld, totalVerifiedEnergyInStorage);
             return 0;
@@ -323,9 +346,26 @@ contract MintingEngine is
         // every note would fall. Never more than the new energy in this packet.
         if (chargeLevelPercent > 100) revert InvalidChargeLevel(chargeLevelPercent);
         uint256 nowHeld = (storageCapacity * uint256(chargeLevelPercent)) / 100;
+        // The mark is the level up to which this battery's charge is already covered: by the
+        // charge it held on connection, by its own notes, or by energy from other participants.
+        // It rises by exactly the part of a charge it covers, never jumps to the reading, so
+        // the notes a battery gets do not depend on the order of its charges and discharges
+        // (Mag 12.11.2026). Lifetime notes stay at most its capacity minus its charge on connection.
+        uint256 startLevel = nowHeld > kwhAmount ? nowHeld - kwhAmount : 0;
+        if (!_peakTracked[deviceId]) {
+            // First packet: the charge it held before this packet joins without notes.
+            // Devices from before this rule: their last reading is where they stood.
+            uint256 before = firstPacket ? startLevel : _deviceCycleState[deviceId].lastReportedEnergy;
+            uint256 m = _deviceMaxHeld[deviceId];
+            if (before > m) {
+                if (firstPacket) _initialUncovered[deviceId] += before - m;
+                _deviceMaxHeld[deviceId] = before;
+            }
+            _peakTracked[deviceId] = true;
+        }
+        // The charge started from `startLevel`: any charge on connection above it has been used.
+        _lowerInitialCharge(deviceId, startLevel);
         uint256 highWater = _deviceMaxHeld[deviceId];
-        uint256 lastHeld = _deviceCycleState[deviceId].lastReportedEnergy;
-        if (lastHeld > highWater) highWater = lastHeld; // devices connected before this rule
         uint256 growthKwh = nowHeld > highWater ? nowHeld - highWater : 0;
         // Only the new energy of this charge may mint: what came from another participant
         // already stands behind their notes (decided 04.11.2026). It still lifts the
@@ -339,7 +379,15 @@ contract MintingEngine is
         // Naive multiplication produces 36-decimal output. Divide by 1e18 to keep token supply
         // in canonical 18-decimal ERC-20 wei units.
         tokensMinted = (mintKwh * rate) / 1e18;
-        if (nowHeld > highWater) _deviceMaxHeld[deviceId] = nowHeld;
+        // Outside a community (fewer than two independent participants) the mark stays put:
+        // the battery's notes are counted from when it has someone to hand energy to, so a
+        // battery that filled up while alone still mints once the second participant joins
+        // (Mag 12.11.2026, variant A). Inside one, the mark rises by the covered part of this
+        // charge: its own minted energy plus energy from members (which never mints).
+        if (!communityTooSmall) {
+            uint256 covered = growthKwh < kwhAmount ? growthKwh : kwhAmount;
+            if (covered > 0) _deviceMaxHeld[deviceId] = highWater + covered;
+        }
         if (tokensMinted == 0) {
             // No growth: the charge still reaches the pool, nothing is minted.
             _syncDeviceStoredEnergy(deviceId, storageCapacity, chargeLevelPercent);
@@ -392,9 +440,65 @@ contract MintingEngine is
         }
     }
 
-    /// @notice Highest charge a device has reported; notes mint only above it.
+    /// @notice One-time repair after variant A (Mag 12.11.2026): batteries that charged while
+    ///         their community was too small had their peak raised by that charge. Puts the peak
+    ///         back to where it stood when they joined. Can only LOWER a peak, never raise it,
+    ///         and runs once, inside the upgrade.
+    function restorePeaksOutsideCommunity(bytes32[] calldata deviceIds, uint256[] calldata peaks)
+        external
+        reinitializer(2)
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        if (deviceIds.length != peaks.length) revert PeakRestoreInvalid();
+        for (uint256 i = 0; i < deviceIds.length; i++) {
+            if (peaks[i] > _deviceMaxHeld[deviceIds[i]]) revert PeakRestoreInvalid();
+            _deviceMaxHeld[deviceIds[i]] = peaks[i];
+        }
+    }
+
+    /// @notice One-time step of the 12.11.2026 upgrade: puts listed devices on the covered-charge
+    ///         mark as it stands now (their mark was just restored), so their last reading does
+    ///         not lift it at the next packet.
+    function trackPeaks(bytes32[] calldata deviceIds) external reinitializer(3) onlyRole(DEFAULT_ADMIN_ROLE) {
+        for (uint256 i = 0; i < deviceIds.length; i++) _peakTracked[deviceIds[i]] = true;
+    }
+
+    /// @dev Lowers the unmeasured charge-on-connection part of the mark to `level`, never raises it.
+    function _lowerInitialCharge(bytes32 deviceId, uint256 level) internal {
+        uint256 initial = _initialUncovered[deviceId];
+        if (initial <= level) return;
+        uint256 drop = initial - level;
+        _initialUncovered[deviceId] = level;
+        _deviceMaxHeld[deviceId] -= drop;
+    }
+
+    /// @notice One-time step of the 22.11.2026 upgrade: for devices connected before it, records the
+    ///         part of their mark that was their charge on connection, already lowered to the lowest
+    ///         charge they reported since (`initialAtJoin` minus what was used). Can only LOWER a mark.
+    function setInitialCharges(bytes32[] calldata deviceIds, uint256[] calldata initialAtJoin, uint256[] calldata lowestSince)
+        external
+        reinitializer(4)
+        onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        if (deviceIds.length != initialAtJoin.length || deviceIds.length != lowestSince.length) revert PeakRestoreInvalid();
+        for (uint256 i = 0; i < deviceIds.length; i++) {
+            bytes32 id = deviceIds[i];
+            if (initialAtJoin[i] > _deviceMaxHeld[id] || _initialUncovered[id] != 0) revert PeakRestoreInvalid();
+            uint256 keep = lowestSince[i] < initialAtJoin[i] ? lowestSince[i] : initialAtJoin[i];
+            _initialUncovered[id] = keep;
+            _deviceMaxHeld[id] -= initialAtJoin[i] - keep;
+        }
+    }
+
+    /// @notice Part of a device's mark that is still its unmeasured charge on connection.
+    function deviceInitialUncovered(bytes32 deviceId) external view returns (uint256) {
+        return _initialUncovered[deviceId];
+    }
+
+    /// @notice Level up to which a device's charge is covered; notes mint only above it.
     function deviceMaxHeld(bytes32 deviceId) external view returns (uint256) {
         uint256 m = _deviceMaxHeld[deviceId];
+        if (_peakTracked[deviceId]) return m;
         uint256 last = _deviceCycleState[deviceId].lastReportedEnergy;
         return last > m ? last : m;
     }
