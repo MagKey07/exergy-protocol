@@ -1,6 +1,6 @@
 # Exergy MVP — Concept-Fidelity Audit
 
-**Auditor:** Turpal (HQ)
+**Auditor:** Key Energy, internal
 **Date:** 2026-05-09
 **Scope:** Phase 0 deliverables — `contracts/`, `oracle-simulator/`, `dashboard/`, `test/`
 **Reference doctrine:** `Exergy/05_System/CORE_THESIS.md`, `Exergy/01_Pitch/Technical_Blueprint.md`, `HQ/memory/exergy_master.md`
@@ -90,7 +90,7 @@
 - **File:** `ProtocolGovernance.sol:28-29` — explicit comment: "No 48h timelock. Single GOVERNOR_ROLE acts immediately."
 - **What CORE_THESIS / Blueprint §10.3 says:** "Protocol-level parameters are governed by on-chain mechanism with 48h timelock. Allows community to redirect the treasury fee stream to an alternative operator entity if Key Energy ever becomes a bad actor. Timelock prevents instantaneous malicious changes. This is a deliberate checks-and-balances design." This is part of the **investor pitch** about protocol continuity.
 - **Severity:** TESTNET-OK / mainnet SERIOUS. Investor narrative cannot survive a question like "where is the timelock?" if the answer is "we said it would be there but we didn't build it."
-- **Recommended fix:** In sprint extension, add an `OZ TimelockController` deployment and reroute `GOVERNOR_ROLE` / `UPGRADER_ROLE` / `FEE_MANAGER_ROLE` / `PAUSER_ROLE` through it. Doc the latency in `06_INVESTOR_DEMO_SCRIPT.md`.
+- **Recommended fix:** In sprint extension, add an `OZ TimelockController` deployment and reroute `GOVERNOR_ROLE` / `UPGRADER_ROLE` / `FEE_MANAGER_ROLE` / `PAUSER_ROLE` through it. Document the latency.
 
 ### D-7 — Cumulative-cycles signed but never validated
 
@@ -149,6 +149,6 @@ If the next sprint adds Chainlink External Adapter + testnet deploy + open SDK s
 
 ---
 
-## Section 5 — Honest verdict for Mag
+## Section 5 — Verdict
 
 The Phase 0 implementation is **mostly faithful to the monetary thesis** — the load-bearing primitives (no burn, no token sale, halving by count, floating-index measurement, dual-signature anti-simulation, 24h epochs, no peg, no rebase) are all present and correctly wired. Out of 13 invariants, 9 are aligned and the 4 drift cases are concentrated in one cluster: an admin-control surface (UUPS upgrade, pause, mutable fees, TEST_HOOK_ROLE, no timelock) that is acceptable for testnet iteration but is a hard mainnet blocker because CORE_THESIS §5.5 explicitly rules out "human reviews, no subjective decisions." Beyond the admin cluster, the most consequential single drift is **Proof-of-Wear is decoration, not enforcement** (D-7): cumulativeCycles is signed into every packet but no contract reads it. That is the protocol's signature differentiator vs PoW/PoS in the deck — it must become real before we tell investors the system is live. There are also three integration mismatches (D-1, D-8, D-9) — the contract, the test helpers, the simulator, and the dashboard all encode/call slightly different versions of the same operation, which is the second-most worrying sign because it is exactly the "centralized software gatekeeping" failure mode CORE_THESIS warns about. Recommendation: **proceed with the sprint extension AND fix drift in parallel.** D-1 / D-7 / D-8 / D-9 are surgical (under 200 LOC total) and they are prerequisites for any honest investor demo. The admin-control hardening (D-2 through D-6) can wait for the pre-mainnet cycle but the `MAINNET_HARDENING.md` checklist should be written in this sprint so we don't forget. Phase 0 is solid bones; the next sprint is about making the bones load-bearing without growing a head of admin overrides.

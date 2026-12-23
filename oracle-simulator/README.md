@@ -2,7 +2,7 @@
 
 Mock oracle pipeline for the Exergy Protocol MVP (Phase 0, Arbitrum Sepolia testnet).
 
-> Replaces the real **Battery BMS → Edge (Pi+HSM) → VPP Cloud → OracleRouter** chain in software so the testnet can be exercised end-to-end before hardware integration with Leigh's VPP (Phase 1).
+> Replaces the real **Battery BMS → Edge (Pi+HSM) → VPP Cloud → OracleRouter** chain in software so the testnet can be exercised end-to-end before hardware integration with a pilot VPP (Phase 1).
 
 Reference architecture: `Exergy/01_Pitch/Technical_Blueprint.md` §3 (Oracle Pipeline) and §4 (IoT Hardware).
 

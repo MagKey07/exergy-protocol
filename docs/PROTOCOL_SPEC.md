@@ -386,7 +386,7 @@ adapters and not by direct EOAs (per `MAINNET_HARDENING.md`).
 
 ## Smallest unit — `key`
 
-`1 XRGY = 10^18 key`. Decided 2026-05-19 by Mag; replaces the earlier `erg` (2026-05-09), which is withdrawn.
+`1 XRGY = 10^18 key`. Decided 2026-05-19; replaces the earlier `erg` (2026-05-09), which is withdrawn.
 
 - `1 key` = atomic settlement unit (the 18th decimal of a note)
 

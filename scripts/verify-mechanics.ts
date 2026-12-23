@@ -91,7 +91,7 @@ async function main() {
   // -------- TEST 4: Cycle — recovery via subsequent mint ----------
   console.log("TEST 4: Index recovers when energy is verified again");
   console.log("  (skip — requires simulator submission with valid cycles delta;");
-  console.log("  proven separately in smoke-test #2 — see PROGRESS.md.)");
+  console.log("  proven separately in smoke-test #2.)");
   console.log();
 
   // -------- TEST 5: Halving math ----------

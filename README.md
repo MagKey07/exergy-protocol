@@ -31,7 +31,7 @@ Phase 0 (testnet foundation) artifacts. Source is public and readable under the 
 | `dashboard/` | React app | ~2,954 | Vite + TypeScript strict + wagmi v2 + RainbowKit + Recharts. Live read-only viewer over JSON-RPC: total verified energy, total notes issued, current era, floating index, per-VPP minting, settlement explorer. |
 | `test/` | 8 Hardhat suites | ~1,662 | Token, MintingEngine, OracleRouter, Settlement, Governance unit tests + EndToEnd integration. Tests are written against the spec, not the implementation, so red tests are signal not noise. |
 | `scripts/` | 5 deployment scripts | ~492 | Deploy, verify, seed mock VPPs and devices, demo helpers. |
-| `docs/` | 9 design + audit docs | — | Architecture, security, deployment, investor demo, build logs, and the [concept-fidelity audit](docs/CONCEPT_AUDIT.md). |
+| `docs/` | Design + audit docs | — | Architecture, security, deployment, protocol spec, integration guide, and the [concept-fidelity audit](docs/CONCEPT_AUDIT.md). |
 
 ---
 
@@ -154,7 +154,6 @@ In the local demo the first three boxes are simulated. In the pilot the readings
 
 - [`docs/CONCEPT_AUDIT.md`](docs/CONCEPT_AUDIT.md) — line-by-line audit of the Phase 0 implementation against the monetary thesis. 9 of 13 invariants aligned, 4 drift cases catalogued (admin surface), zero outright violations.
 - `docs/PROTOCOL_SPEC.md` — canonical dual-signature dialect for third-party VPP-cloud signers (forthcoming, separate sprint deliverable). Lets a Gmail/Outlook-style ecosystem of independent connectors emerge against one open protocol.
-- [`docs/06_INVESTOR_DEMO_SCRIPT.md`](docs/06_INVESTOR_DEMO_SCRIPT.md) — 10-minute live demo walkthrough.
 - [`docs/04_DEPLOYMENT.md`](docs/04_DEPLOYMENT.md) — Arbitrum Sepolia deploy guide.
 - [`docs/MAINNET_HARDENING.md`](docs/MAINNET_HARDENING.md) — pre-mainnet checklist (admin removal, audit, multi-sig, timelock).
 

@@ -49,7 +49,7 @@ Cloud and the on-chain `OracleRouter`.
 
 ```bash
 # 0. Background — Hardhat node should be running on :8545 with contracts
-#    deployed. See MVP/scripts/deploy.ts and MVP/PROGRESS.md.
+#    deployed. See MVP/scripts/deploy.ts.
 
 cd chainlink-adapter
 npm install              # installs ethers, express, winston, commander, ts-node, ...

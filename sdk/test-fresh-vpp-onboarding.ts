@@ -9,7 +9,7 @@
  *   Step 5: VPP cloud wallet submits its first measurement packet
  *
  * If any step fails, the guide is wrong and we have to fix it BEFORE
- * Leigh's tech team hits the same wall.
+ * a partner's tech team hits the same wall.
  *
  * Generates a fresh deterministic test wallet so the run is reproducible
  * but identifiable as the SDK self-test (label: "exergy-sdk:e2e-test:vpp").

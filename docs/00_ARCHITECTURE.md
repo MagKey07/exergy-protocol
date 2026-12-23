@@ -67,7 +67,7 @@ If an investor sees the dashboard tick up live as the oracle simulator drives kW
                                                   signature       + epoch state     to VPP wallet
 ```
 
-In MVP, the first three boxes are simulated by `oracle-simulator/`. Phase 1 swaps in real hardware once Leigh (or any pilot VPP) confirms.
+In MVP, the first three boxes are simulated by `oracle-simulator/`. Phase 1 swaps in real hardware once a pilot VPP confirms.
 
 ## 4. Trust boundaries
 

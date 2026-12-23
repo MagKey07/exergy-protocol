@@ -151,9 +151,9 @@ The form is intentionally a checklist, not prose. A project manager must be able
 
 ## C.2 Legal gates (before the first real settlements, LOI §7, and before mainnet)
 
-Added 2026-11-12 (Mag). None of these is needed for the shadow pilot: no money moves there.
+Added 2026-11-12. None of these is needed for the shadow pilot: no money moves there.
 
-- [ ] **Tax opinion per country, Germany first (Darmstadt).** How a member's exchange is treated: notes for energy between neighbours (settlement at the index), and notes for money with another community. We do not state any tax treatment publicly before this; docs carry one line only: "Tax treatment depends on each participant's country; Key Energy does not give tax advice."
+- [ ] **Tax opinion per country, Germany first.** How a member's exchange is treated: notes for energy between neighbours (settlement at the index), and notes for money with another community. We do not state any tax treatment publicly before this; docs carry one line only: "Tax treatment depends on each participant's country; Key Energy does not give tax advice."
   - Counsel / date / country: `__________`
 - [ ] **Key Energy, Inc. (Delaware) in good standing** before the LOI is shown to anyone else (STATE).
 - [ ] **GDPR Art. 27 representative in the EU**, before real settlements.
@@ -191,7 +191,7 @@ Added 2026-11-12 (Mag). None of these is needed for the shadow pilot: no money m
   - D-5 (TEST_HOOK_ROLE): ☐ resolved (revoked + stripped/gated)   ☐ deferred — *deferral not acceptable*
   - D-6 (No 48h timelock on Governance): ☐ resolved   ☐ deferred — *deferral not acceptable*
   - D-7 (Proof-of-Wear not enforced): ☐ resolved   ☐ deferred (reason: __________)
-- [ ] **CORE_THESIS.md re-read and signed off by Mag (Magomed Kiev) within 7 days of deploy.**
+- [ ] **CORE_THESIS.md re-read and signed off by the founder (Magomed Kiev) within 7 days of deploy.**
   - Re-read date: `__________`
   - Signature: `_____________`
 - [ ] **CONCEPT_AUDIT.md re-run by an independent reviewer against the mainnet bytecode and the answer is "9 Aligned, 4 Drift, 0 Violations" — or better.**
@@ -223,7 +223,7 @@ This deployment may proceed only after every box above is ticked and every blank
 |---|---|---|---|
 | Engineering lead | `_____________` | `_____________` | `_____________` |
 | Governance lead | `_____________` | `_____________` | `_____________` |
-| Founder (Mag) | Magomed Kiev | `_____________` | `_____________` |
+| Founder | Magomed Kiev | `_____________` | `_____________` |
 | Auditor (external) | `_____________` | `_____________` | `_____________` |
 
 **Mainnet deploy tx hash (filled in last):** `__________________________________`

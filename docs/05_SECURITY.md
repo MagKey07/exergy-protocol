@@ -51,7 +51,7 @@ Multi-agent code review is the substitute (NOT replacement) for a paid audit:
 2. This QA/DevOps agent writes tests against the spec, not against the implementation. Tests fail until the implementation matches the SPEC, not the other way around.
 3. A separate code-review agent run audits the contracts after they land.
 4. A red-team prompt runs adversarial scenarios against the system.
-5. Mag (the user) reviews the final state.
+5. The founder reviews the final state.
 
 This is appropriate for testnet. It is NOT appropriate for mainnet. We say this explicitly.
 
