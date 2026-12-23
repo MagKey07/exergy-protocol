@@ -623,7 +623,7 @@ The protocol is fully working on Arbitrum Sepolia. It is not yet on mainnet. Her
 
 ## 10a. Shadow pilot: when you cannot sign packets yourself
 
-A community without its own engineering can take part without keys or wallets: it forwards plain battery readings (time, state of charge, capacity, every 15 minutes) to `POST https://keyenergy.io/api/pilot/readings` with a key we issue. During the shadow pilot we turn them into packets and sign them ourselves (`scripts/pilot-relay.ts`): a first report brings the battery's existing charge into the stock without minting, discharges are reported hourly, and a charge is reported when the charging session ends. In a live pilot the meter signs instead. Write to info@keyenergy.io for a key and the data format.
+A community without its own engineering can take part without keys or wallets: it forwards plain battery readings (time, state of charge, capacity, every 15 minutes) to `POST https://keyenergy.io/api/pilot/readings` with a key we issue. During the shadow pilot we turn them into packets and sign them ourselves: a first report brings the battery's existing charge into the stock without minting, discharges are reported hourly, and a charge is reported when the charging session ends. In a live pilot the meter signs instead. Write to info@keyenergy.io for a key and the data format.
 
 ---
 
